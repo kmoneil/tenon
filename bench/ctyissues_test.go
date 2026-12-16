@@ -26,14 +26,17 @@ import (
 
 // The tests named TestCtyIssueN probe tenon with the case go-cty's open issue
 // N reports, https://github.com/zclconf/go-cty/issues/N. Each asserts what
-// go-cty v1.19.0, the version this module requires, does with the case, so
-// that an upgrade that fixes the issue fails the test and says so, and then
-// what tenon does with its counterpart.
+// go-cty v1.20.0, the version this module requires, does with the case, so
+// that an upgrade that changes it fails the test and says so, and then what
+// tenon does with its counterpart.
 
 // openCtyIssues is go-cty's open issues, as listed on 2026-10-05: those of
 // 2026-10-01, unchanged since 2026-09-14, and #229 and #230, opened on
 // 2026-10-02. TestEveryOpenCtyIssueIsProbed holds the file to it: each has a
-// TestCtyIssueN or a reason in unprobed.
+// TestCtyIssueN or a reason in unprobed. Four have closed since. v1.20.0
+// fixes #228 and #230, and fixes #225 for types and maps but not for object
+// values; #221's fix is in no release yet. Their probes stay, asserting what
+// v1.20.0 does.
 var openCtyIssues = []int{17, 90, 148, 211, 215, 216, 217, 219, 220, 221, 222, 223, 224, 225, 226, 227, 228, 229, 230}
 
 // unprobed gives the reason for each open issue that reports nothing tenon
@@ -465,17 +468,29 @@ func TestCtyIssue224_EveryOperandChecked(t *testing.T) {
 	}
 }
 
-// TestCtyIssue225_NamesThatNormalizeAlike: cty folds two keys that are one
-// after NFC into one, keeping whichever Go's map order reaches last. tenon
-// refuses them, the same way every time: a panic where the program wrote the
-// names, an error value or error where they came from data, naming both
-// spellings.
+// TestCtyIssue225_NamesThatNormalizeAlike: two names that are one after NFC.
+// Since v1.20.0 cty panics on them in an object type and a map, read from
+// JSON too, but an object value still folds them into one, keeping whichever
+// Go's map order reaches last. tenon refuses them, the same way every time: a
+// panic where the program wrote the names, an error value or error where they
+// came from data, naming both spellings.
 func TestCtyIssue225_NamesThatNormalizeAlike(t *testing.T) {
 	decomposed, composed := "e\U00000301", "\U000000e9"
+	if r := ctyPanics(func() { cty.Object(map[string]cty.Type{decomposed: cty.String, composed: cty.Number}) }); r == nil {
+		t.Error("cty made an object type of names that normalize alike without a panic")
+	}
+	if r := ctyPanics(func() { cty.MapVal(map[string]cty.Value{decomposed: cty.StringVal("x"), composed: cty.StringVal("y")}) }); r == nil {
+		t.Error("cty made a map of keys that normalize alike without a panic")
+	}
+	if r := ctyPanics(func() {
+		_, _ = ctyjson.Unmarshal([]byte(`{"`+decomposed+`": "x", "`+composed+`": "y"}`), cty.Map(cty.String))
+	}); r == nil {
+		t.Error("cty read a JSON map of keys that normalize alike without a panic")
+	}
 	if seen := answers(200, func() string {
-		return cty.Object(map[string]cty.Type{decomposed: cty.String, composed: cty.Number}).GoString()
+		return cty.ObjectVal(map[string]cty.Value{decomposed: cty.StringVal("x"), composed: cty.NumberIntVal(1)}).GoString()
 	}); len(seen) < 2 {
-		t.Errorf("cty kept %v; #225 is fixed", seen)
+		t.Errorf("cty kept %v; #225 is fixed for object values", seen)
 	}
 
 	str := tenon.StringType()
@@ -540,26 +555,23 @@ func TestCtyIssue227_CountsThatOverflow(t *testing.T) {
 	}
 }
 
-// TestCtyIssue228_EmptyNumberRanges: cty accepts an unknown number above 3
-// and below 3, and panics on one above 3 and at most 3, both of which nothing
-// satisfies. tenon answers the two alike: the bounds hold of a number, so
-// what is left is null, and a value narrowed not to be null as well is a
-// contradiction.
+// TestCtyIssue228_EmptyNumberRanges: an unknown number above 3 and below 3,
+// or above 3 and at most 3, which nothing satisfies. cty accepted the first
+// and panicked on the second until v1.20.0, which panics on both. tenon
+// answers the two alike: the bounds hold of a number, so what is left is
+// null, and a value narrowed not to be null as well is a contradiction.
 func TestCtyIssue228_EmptyNumberRanges(t *testing.T) {
-	refine := func(maxInclusive bool) (v cty.Value, r any) {
-		r = ctyPanics(func() {
+	for _, maxInclusive := range []bool{false, true} {
+		var v cty.Value
+		r := ctyPanics(func() {
 			v = cty.UnknownVal(cty.Number).Refine().
 				NumberRangeLowerBound(cty.NumberIntVal(3), false).
 				NumberRangeUpperBound(cty.NumberIntVal(3), maxInclusive).
 				NewValue()
 		})
-		return v, r
-	}
-	if v, r := refine(false); r != nil || v.IsKnown() {
-		t.Errorf("cty refined 3 < x < 3 to %#v, panicking with %v; #228 is fixed", v, r)
-	}
-	if _, r := refine(true); r == nil {
-		t.Error("cty refined 3 < x <= 3 without a panic; #228 is fixed")
+		if r == nil {
+			t.Errorf("cty refined 3 < x (<= %t) 3 to %#v without a panic", maxInclusive, v)
+		}
 	}
 
 	num, three := tenon.NumberType(), tenon.NumberFromInt(3)
@@ -589,20 +601,31 @@ func TestCtyIssue229_ASetEqualsItself(t *testing.T) {
 	}
 }
 
-// TestCtyIssue230_AShortTuple: cty's JSON reader panics on an array shorter
-// than the tuple it reads it as, at the top level. tenon's fails with the
-// failure to convert, located where the tuple is short, its message naming
-// both lengths.
+// TestCtyIssue230_AShortTuple: an array shorter than the tuple it is read as.
+// cty's JSON reader panicked on one at the top level, and located one within
+// an object a step too high, until v1.20.0, which fails with an error at the
+// tuple in both. tenon's fails with the failure to convert, located where the
+// tuple is short, its message naming both lengths.
 func TestCtyIssue230_AShortTuple(t *testing.T) {
 	ty := cty.Tuple([]cty.Type{cty.Number, cty.Number})
-	func() {
-		defer func() {
-			if recover() == nil {
-				t.Errorf("cty read a short tuple without panicking; #230 is fixed")
-			}
-		}()
-		_, _ = ctyjson.Unmarshal([]byte(`[1]`), ty)
-	}()
+	for text, at := range map[string]cty.Path{
+		`[1]`:        nil,
+		`{"a": [1]}`: cty.GetAttrPath("a"),
+	} {
+		into := ty
+		if text != `[1]` {
+			into = cty.Object(map[string]cty.Type{"a": ty})
+		}
+		var err error
+		if r := ctyPanics(func() { _, err = ctyjson.Unmarshal([]byte(text), into) }); r != nil {
+			t.Errorf("cty read %s panicking with %v", text, r)
+			continue
+		}
+		var failed cty.PathError
+		if !errors.As(err, &failed) || !failed.Path.Equals(at) {
+			t.Errorf("cty read %s failing with %#v, want an error at %#v", text, err, at)
+		}
+	}
 	pair := tenon.Exactly(tenon.TupleType(tenon.NumberType(), tenon.NumberType()))
 	for text, at := range map[string]tenon.Path{
 		`[1]`:        {},
