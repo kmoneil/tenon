@@ -1247,18 +1247,6 @@ func arithmetic(c function.Function, ten tenon.Function) counterpart {
 	switch ten.Name() {
 	case "Add", "Subtract", "Multiply", "Negate":
 		cp.divergences = []divergence{binaryArithmetic(ten)}
-	case "Signum":
-		cp.divergences = []divergence{{
-			why: "#218: go-cty v1.19.0's Signum refuses a number that is not a whole number within 64 bits (fixed on its main branch, unreleased)",
-			match: func(args []cty.Value) bool {
-				n, ok := numberOf(args[0])
-				if !ok {
-					return false
-				}
-				_, fits := n.AsInt64()
-				return !fits
-			},
-		}}
 	case "Modulo":
 		cp.divergences = []divergence{{
 			why:   "modulo by zero: cty answers the dividend, and tenon fails, known or not (NU-014, LB-011, Appendix B row 30)",

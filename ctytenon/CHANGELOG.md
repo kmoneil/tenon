@@ -5,6 +5,16 @@ module of its own (`github.com/kmoneil/tenon/ctytenon`) whose versions are
 tagged `ctytenon/vX.Y.Z`. tenon's own changes are in the repository's
 `CHANGELOG.md`.
 
+## Unreleased
+
+### Changed
+
+- Requires go-cty 1.20.0, where 0.4.2 required 1.19.0. The bridge
+  crosses every value, type and path as it did, and its tests and the
+  HCL proof pass against go-cty 1.20.0, whose `SignumFunc` now agrees
+  with tenon's on every case the tests give it; what 1.20.0 itself
+  changes is in go-cty's own changelog.
+
 ## 0.4.2 (2026-10-16)
 
 Requires tenon 0.19.2, which completes 0.19.1's fix to `Convert` through

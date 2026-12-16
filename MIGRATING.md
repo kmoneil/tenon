@@ -25,7 +25,7 @@ The `proof` module in this repository does that for every function and HCL
 operator, and holds each answer beside go-cty's: [proof/doc.go](proof/doc.go)
 says what crossing gives and does not, and its corpus names every difference
 below in an expression. What follows is each function and how its answers
-differ from go-cty v1.19's. Where the table says nothing, the answers are the
+differ from go-cty v1.20's. Where the table says nothing, the answers are the
 same. Throughout:
 
 - **Numbers are exact.** A number is a decimal, never a 512-bit float: no

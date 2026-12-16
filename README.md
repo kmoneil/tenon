@@ -308,7 +308,7 @@ two differ, and its own `CHANGELOG.md` what each release holds:
 
     go get github.com/kmoneil/tenon/ctytenon@v0.4.2
 
-| | go-cty v1.19 | tenon |
+| | go-cty v1.20 | tenon |
 | --- | --- | --- |
 | Numbers | 512-bit binary floats: a 150-digit integer comes back with its last digits changed, and `1/0` is infinity | Exact decimals, never rounded; dividing by zero is an error value |
 | Number text | `Inf`, `+5` and `1p4` parse as numbers | Each is refused, with a diagnostic |
@@ -319,7 +319,7 @@ two differ, and its own `CHANGELOG.md` what each release holds:
 | Diffs | None: each program writes its own | `Diff`, which never looks inside what a redacting mark withholds |
 | Paths and traversal | `Walk` and `Transform` reuse the storage of the paths they hand out, so a path kept past its visit reads another place; `Transform` panics when a callback changes one element's type, and visits an object's attributes in Go's map order; `Path.Apply` drops the marks of a list not known yet | A path never changes; walks and transforms visit in one canonical order; a rebuild the members' types refuse is an error value at the collection; and applying a path keeps every container's marks |
 | Marks with their paths | `MarkWithPaths` keeps only the first entry for a path, drops silently one it cannot place, and takes 6.6 s for 8,000 entries; `WrangleMarksDeep` answers by Go's map order | `WithLocatedMarks` places every entry and hands back those it cannot place, in milliseconds; `RewriteMarks` works in the canonical order; and tenon's own encoding carries marks, so storing a value strips nothing |
-| Determinism | `Equals` on objects and maps holding an unknown answers by Go's map order, and keys that are one after normalization merge at random | The same answer every time, and such keys are refused, naming both spellings |
+| Determinism | `Equals` on objects and maps holding an unknown answers by Go's map order; an object value's attributes that are one after normalization merge at random, and such keys in a map panic, read from JSON too | The same answer every time, and such keys are refused, naming both spellings |
 | Reading JSON | `ctyjson.Unmarshal` keeps the last of two members of one name, ignores text after the value, reads numbers as 512-bit floats and stops at the first failure | `ParseJSON` refuses a name given twice and anything after the value, reads numbers exactly, and reports every failure at its path |
 | Function library | Steps in binary floats: `range(0, 1, 0.1)` drifts past `0.7` and `range(0, 0.05, 0.01)` makes six elements; `pow` and `log` go through `float64`; `contains([], null)` answers an unknown of no type; and a product of 64 lists of two wraps to an empty answer | `stdlib`, function for function: the answers the specification states, exact, unknown answers as narrow as the arguments allow, and a result past its stated bound refused before the work |
 | Text functions | Go's simple case mappings, clusters and patterns of whichever Unicode the toolchain carries: `upper("straße")` is `"STRAßE"`, and `\p{Garay}` is a class on Go 1.27 and no pattern below it; `format("%.2f", 2.675)` is `"2.67"`, rounded through a binary float; and `regexreplace`'s `$1x` names a group `1x` and writes nothing | Unicode 15.0.0's full case mappings and clusters, and Go 1.26's pattern syntax, on every toolchain; numbers formatted from the exact decimal, ties half to even; a reference to a group the pattern does not have refused, and every answer that multiplies its arguments bounded |
@@ -332,7 +332,7 @@ points to a walkthrough that takes sensitive values through Terraform's
 state with both.
 
 The bench module holds a test for each of go-cty's open issues whose defect
-tenon could share, asserting what go-cty v1.19.0 does with the issue's case
+tenon could share, asserting what go-cty v1.20.0 does with the issue's case
 and what tenon does with its counterpart.
 
 ## Performance
